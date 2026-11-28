@@ -30,7 +30,7 @@ The first-release deployment builds this repository's Dockerfile directly in Coo
 5. Configure scheduled PostgreSQL backups and an off-server copy, then verify a restore into a disposable database. A backup only on the Coolify host does not protect against host loss.
 6. Require GitHub quality checks before merging to `main` if enabling Coolify auto-deploy. If branch protection is not configured, deploy manually from Coolify after checks pass.
 
-The Dockerfile exposes an HTTP health check at `/api/health`. Database location, production data state, TLS, OAuth, and backup/restore configuration must be verified in the target Coolify environment; they are not provisioned by this repository.
+The Dockerfile exposes an HTTP health check at `/api/health` (process only). Operators can check the database from inside the container with `node -e "fetch('http://localhost:3000/api/health/db').then(async r=>{console.log(r.status, await r.text());process.exit(r.ok?0:1)})"` (the image has no wget/curl; a `503` can also mean the single pool connection is busy); this internal-only endpoint answers `404` to proxied or non-localhost requests and is not used by Docker or Coolify. Database location, production data state, TLS, OAuth, and backup/restore configuration must be verified in the target Coolify environment; they are not provisioned by this repository.
 
 Database-backed authentication unit tests use Better Auth Test Utils and do not contact GitHub.
 
