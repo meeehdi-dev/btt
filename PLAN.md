@@ -8,14 +8,14 @@ This file holds product scope and direction. Current product rules live in the a
 
 - **Agenda first.** A week-only Agenda is the primary surface for recording and correcting completed work, with configurable visible hours, week start, and workday target. No active timer and no planned-work state.
 - **Hierarchy.** Client → Project → Release → Ticket. Projects are reached from Clients. Releases have an optional target date. Archiving is reversible; deleting requires archiving first.
-- **Tickets.** A ticket belongs to exactly one release and has a fixed ordered status set (On hold, Idea, Estimate, Develop, Review, Test, Deploy, Done). Each ticket can have an optional priority and external links (URL plus optional label). There are no parent-child tickets.
+- **Tickets.** A ticket belongs to exactly one release and has a fixed ordered status set (On hold, Idea, Estimate, Develop, Review, Test, Deploy, Done). Each ticket can have an optional priority and one optional external link. A link is unique per user. Pasting a Jira or GitHub issue link recognises the project from its URL alone, with no tracker API: the project's configured Jira site and key prefixes, or its GitHub repository. The ticket is then titled after the issue, and the release is picked or narrowed down ([ADR 0068](docs/decisions/0068-single-ticket-link-and-url-prefill.md)). There are no parent-child tickets.
 - **Time.** Every time entry belongs to a ticket. Entries never overlap within a day. The Agenda shows each day's worked hours (for the filtered entries) beside its progress bar.
 - **Surfaces.** Agenda, Ticket Board (status lanes, drag to change status), Clients, Project and Release detail, Ticket detail (the normal place to edit a ticket), Reports (time allocation per week, month, or year), global search, and a Settings modal.
 - **Platform.** Desktop only. GitHub sign-in. Self-hosted deployment built from source.
 
 ### Out of scope
 
-Personal tasks, habits, streaks, generic tags, billable flags, calendar sync, Jira or API integrations, and exports.
+Personal tasks, habits, streaks, generic tags, billable flags, calendar sync, Jira or API integrations (link recognition reads URLs only), and exports.
 
 ### Later ideas
 
@@ -99,3 +99,4 @@ Work proceeds through milestones (see `docs/milestones/README.md`). Each file re
 - M49 — [Modal primary-field autofocus](docs/milestones/m49-modal-primary-field-autofocus.md)
 - M50 — [Dependency upgrade (November 2026)](docs/milestones/m50-dependency-upgrade.md)
 - M51 — [Remove estimates and related tickets; Agenda ticket creation and filtered day hours](docs/milestones/m51-remove-estimates-relations-and-agenda-hours.md)
+- M52 — [Ticket link autofill from Jira/GitHub URLs](docs/milestones/m52-ticket-link-autofill.md)

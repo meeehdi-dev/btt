@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { ticket, ticketLink, timeEntry } from '../../db/schema'
+import { ticket, timeEntry } from '../../db/schema'
 import { ownedTicket, ticketId } from '../../domain/tickets'
 import { conflict } from '../../utils/domain'
 import { promiseEffect } from '../../utils/effect'
@@ -18,12 +18,7 @@ export default defineEffectHandler((event) =>
     )
     if (historical) return yield* conflict('Cannot permanently delete a ticket with tracked time')
 
-    yield* promiseEffect('delete ticket and related records', () =>
-      db.transaction(async (tx) => {
-        await tx.delete(ticketLink).where(eq(ticketLink.ticketId, id))
-        await tx.delete(ticket).where(eq(ticket.id, id))
-      }),
-    )
+    yield* promiseEffect('delete ticket', () => db.delete(ticket).where(eq(ticket.id, id)))
     return { deleted: true }
   }),
 )

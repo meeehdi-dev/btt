@@ -12,7 +12,9 @@ import {
   type TicketPriorityValue,
 } from '#shared/ticket-priority'
 import { ticketStatusIcon, ticketStatuses } from '#shared/ticket-status'
-import { ticketLinkLabel } from '~/utils/ticket-link-label'
+import { linkReleaseChoice, nextTicketTitle, ticketUrlTitle } from '#shared/ticket-url-match'
+import { ticketLinkHost } from '~/utils/ticket-link-host'
+import { useTicketLink } from '~/composables/useTicketLink'
 import {
   modalFormShortcutContent,
   submitModalFormOnShortcut,
@@ -133,10 +135,49 @@ const releaseItems = computed<ReleaseItem[]>(() => {
 const titleModalOpen = ref(false)
 const titleDraft = ref('')
 const titleError = ref('')
-const linkModalOpen = ref(false)
+const linkDraft = ref(record.value?.externalUrl ?? '')
+const linkFocused = ref(false)
 const linkError = ref('')
-const label = ref('')
-const url = ref('')
+const linkReleaseDraft = ref('')
+const linkReleases = computed(() => releaseChoices.value?.releases ?? [])
+const linkState = reactive(
+  await useTicketLink({ url: linkDraft, releases: linkReleases, exceptTicketId: id }),
+)
+const linkHost = computed(() =>
+  record.value?.externalUrl ? ticketLinkHost(record.value.externalUrl) : '',
+)
+// How a changed link that points to another project moves the ticket (R9).
+const linkMove = computed(() => {
+  const match = linkState.match
+  if (
+    !match ||
+    match.project.id === hierarchy.value?.projectId ||
+    linkDraft.value.trim() === (record.value?.externalUrl ?? '')
+  )
+    return null
+  return linkReleaseChoice(
+    '',
+    linkState.candidateReleases.map((item) => item.release.id),
+  )
+})
+// The link points to another project with several releases: the user picks one before saving.
+const linkNeedsRelease = computed(() => linkMove.value?.kind === 'choose')
+const linkReleaseItems = computed(() =>
+  linkState.candidateReleases.map((item) => ({
+    label: `${item.projectName} · ${item.release.name}`,
+    value: item.release.id,
+  })),
+)
+watch(
+  () => record.value?.externalUrl,
+  (value) => {
+    if (!linkFocused.value && !linkNeedsRelease.value) linkDraft.value = value ?? ''
+  },
+)
+watch(linkDraft, () => {
+  linkError.value = ''
+  linkReleaseDraft.value = ''
+})
 
 const { invalidateMutation } = useAppDataInvalidation()
 const { reportWrite } = useAppToast()
@@ -162,17 +203,18 @@ function applyTicketPatch(patch: {
   status?: TicketStatus
   priority?: TicketPriorityValue
   releaseId?: string
+  externalUrl?: string | null
 }) {
   if (data.value) Object.assign(data.value.ticket, patch)
 }
 
-async function mutateTicket(
-  run: (signal: AbortSignal) => Promise<unknown>,
+async function mutateTicket<A>(
+  run: (signal: AbortSignal) => Promise<A>,
   options: {
     errorTitle: string
     successMessage: string
     refresh?: boolean
-    onWriteSuccess?: () => void
+    onWriteSuccess?: (value: A) => void
   },
 ): Promise<MutationOutcome> {
   if (controlsDisabled.value) return null
@@ -188,7 +230,7 @@ async function mutateTicket(
       return 'failed'
     }
 
-    options.onWriteSuccess?.()
+    options.onWriteSuccess?.(result.value)
     const refreshed = await invalidateMutation('ticket', {
       refreshActive: options.refresh !== false,
     })
@@ -335,18 +377,7 @@ async function changeRelease(value: unknown) {
       successMessage: 'Ticket release changed.',
       onWriteSuccess: () => {
         applyTicketPatch({ releaseId: value })
-        if (data.value) {
-          Object.assign(data.value.hierarchy, {
-            releaseName: selected.releaseName,
-            projectId: selected.projectId,
-            projectName: selected.projectName,
-            clientId: selected.clientId,
-            clientName: selected.clientName,
-            releaseArchivedAt: selected.releaseArchivedAt,
-            projectArchivedAt: selected.projectArchivedAt,
-            clientArchivedAt: selected.clientArchivedAt,
-          })
-        }
+        applyReleaseHierarchy(value)
       },
     },
   )
@@ -376,7 +407,7 @@ async function permanentlyDelete() {
   if (!record.value?.archivedAt || controlsDisabled.value) return
   if (
     !confirm(
-      'Permanently delete this archived ticket and its links? Tickets with tracked time cannot be deleted.',
+      'Permanently delete this archived ticket? Tickets with tracked time cannot be deleted.',
     )
   )
     return
@@ -391,41 +422,81 @@ async function permanentlyDelete() {
   if (outcome === 'saved') await navigateTo('/tickets')
 }
 
-function openLinkModal() {
-  label.value = ''
-  url.value = ''
-  linkError.value = ''
-  actionError.value = ''
-  linkModalOpen.value = true
+function applyReleaseHierarchy(releaseId: string) {
+  const selected = releaseItems.value.find((item) => item.value === releaseId)
+  if (!selected || !data.value) return
+  releaseDraft.value = releaseId
+  Object.assign(data.value.hierarchy, {
+    releaseName: selected.releaseName,
+    projectId: selected.projectId,
+    projectName: selected.projectName,
+    clientId: selected.clientId,
+    clientName: selected.clientName,
+    releaseArchivedAt: selected.releaseArchivedAt,
+    projectArchivedAt: selected.projectArchivedAt,
+    clientArchivedAt: selected.clientArchivedAt,
+  })
 }
 
-async function addLink() {
-  const normalizedLabel = label.value.trim()
+async function saveLink() {
+  linkFocused.value = false
+  const current = record.value
+  if (!current || controlsDisabled.value) return
+  const value = linkDraft.value.trim()
+  if (value === (current.externalUrl ?? '')) return
+  if (!linkState.valid) {
+    linkError.value = 'Enter a valid http or https URL.'
+    return
+  }
+  if (linkState.duplicate) {
+    linkError.value = `This link is already used by ticket "${linkState.duplicate.title}".`
+    return
+  }
+  const match = value ? linkState.match : null
+  // Changing the link to another project moves the ticket to one of its releases.
+  const move = linkMove.value
+  let releaseId: string | undefined
+  if (move?.kind === 'none') {
+    linkError.value = `${match?.project.name} has no active release. Create one first.`
+    return
+  }
+  if (move?.kind === 'select') releaseId = move.releaseId
+  if (move?.kind === 'choose') {
+    if (!linkReleaseDraft.value) return
+    releaseId = linkReleaseDraft.value
+  }
+  // Keep a hand-written title; replace it only when it was the old link's key.
+  const title = nextTicketTitle(
+    current.title,
+    current.externalUrl ? ticketUrlTitle(current.externalUrl) : null,
+    match?.title ?? null,
+  )
+  const body = {
+    externalUrl: value || null,
+    ...(releaseId ? { releaseId } : {}),
+    ...(title ? { title } : {}),
+  }
   const outcome = await mutateTicket(
-    (signal) =>
-      $fetch<unknown>(endpoint + '/links', {
-        method: 'POST',
-        body: { ...(normalizedLabel ? { label: normalizedLabel } : {}), url: url.value },
-        signal,
-      }),
+    (signal) => $fetch<{ externalUrl: string | null }>(endpoint, { method: 'PATCH', body, signal }),
     {
-      errorTitle: 'Could not add external link',
-      successMessage: 'External link added.',
+      errorTitle: 'Could not save external link',
+      successMessage: releaseId ? 'External link saved and ticket moved.' : 'External link saved.',
+      onWriteSuccess: (updated) => {
+        // The server returns the normalised link.
+        applyTicketPatch({ ...body, externalUrl: updated.externalUrl })
+        if (releaseId) applyReleaseHierarchy(releaseId)
+      },
     },
   )
   if (outcome === 'failed') linkError.value = actionError.value
-  if (outcome === 'saved' || outcome === 'partial') {
-    label.value = ''
-    url.value = ''
-    linkModalOpen.value = false
-  }
+  if (outcome === 'saved' || outcome === 'partial')
+    linkDraft.value = record.value?.externalUrl ?? ''
 }
 
-async function removeLink(linkId: string) {
-  await mutateTicket(
-    (signal) => $fetch<unknown>(endpoint + '/links/' + linkId, { method: 'DELETE', signal }),
-    { errorTitle: 'Could not remove external link', successMessage: 'External link removed.' },
-  )
+function chooseLinkRelease(value: unknown) {
+  if (typeof value !== 'string') return
+  linkReleaseDraft.value = value
+  void saveLink()
 }
 </script>
 
@@ -599,7 +670,7 @@ async function removeLink(linkId: string) {
         @click="retryTicket"
       />
     </div>
-    <div v-if="actionError && !titleModalOpen && !linkModalOpen" class="space-y-2">
+    <div v-if="actionError && !titleModalOpen && !linkError" class="space-y-2">
       <UAlert role="alert" color="error" :title="actionErrorTitle" :description="actionError" />
       <UButton
         v-if="actionNeedsRefresh"
@@ -637,45 +708,59 @@ async function removeLink(linkId: string) {
     </UCard>
 
     <div class="grid grid-cols-2 gap-2">
-      <UCard :ui="{ body: 'p-2' }">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="font-medium text-highlighted">External links</h2>
-          <UButton
-            color="neutral"
-            variant="outline"
-            size="sm"
-            icon="lucide:plus"
-            label="Add external link"
-            :disabled="controlsDisabled"
-            @click="openLinkModal"
-          />
-        </div>
-        <ul v-if="data.links.length" class="mt-2 space-y-2">
-          <li
-            v-for="link in data.links"
-            :key="link.id"
-            class="flex min-w-0 items-center justify-between gap-2 rounded-md border border-muted bg-elevated/50 px-2 py-2"
-          >
-            <a
-              :href="link.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="min-w-0 break-all text-primary underline"
-              >{{ ticketLinkLabel(link.label, link.url) }}</a
-            >
-            <UTooltip :text="`Remove ${ticketLinkLabel(link.label, link.url)}`">
+      <UCard :ui="{ body: 'p-2 space-y-2' }">
+        <UFormField
+          label="External link"
+          hint="Jira or GitHub links can move the ticket to their project"
+          :error="linkError || undefined"
+          :help="
+            linkState.duplicate
+              ? `Already used by ticket “${linkState.duplicate.title}”.`
+              : undefined
+          "
+        >
+          <div class="flex items-center gap-1">
+            <UInput
+              v-model="linkDraft"
+              type="url"
+              class="w-full"
+              placeholder="https://company.atlassian.net/browse/KEY-123"
+              :disabled="controlsDisabled"
+              :aria-label="`External link for ${record?.title ?? 'ticket'}`"
+              @focus="linkFocused = true"
+              @blur="saveLink"
+              @keydown.enter.prevent="saveLink"
+            />
+            <UTooltip v-if="linkHost" :text="`Open ${linkHost}`">
               <UButton
-                :disabled="controlsDisabled"
-                color="error"
+                :to="record?.externalUrl ?? undefined"
+                target="_blank"
+                rel="noopener noreferrer"
+                color="neutral"
                 variant="ghost"
-                icon="lucide:x"
-                :aria-label="`Remove ${ticketLinkLabel(link.label, link.url)}`"
-                @click="removeLink(link.id)"
+                icon="lucide:external-link"
+                :aria-label="`Open external link on ${linkHost}`"
               />
             </UTooltip>
-          </li>
-        </ul>
-        <p v-else class="mt-2 text-sm text-muted">No external links yet.</p>
+          </div>
+        </UFormField>
+        <UFormField
+          v-if="linkNeedsRelease"
+          :label="`Move to a ${linkState.match?.project.name} release`"
+          required
+        >
+          <USelectMenu
+            :model-value="linkReleaseDraft"
+            value-key="value"
+            :items="linkReleaseItems"
+            :search-input="releaseSearchInput"
+            aria-label="Release for the new link"
+            class="w-full"
+            placeholder="Choose a release"
+            :disabled="controlsDisabled"
+            @update:model-value="chooseLinkRelease"
+          />
+        </UFormField>
       </UCard>
     </div>
 
@@ -715,63 +800,6 @@ async function removeLink(linkId: string) {
               label="Save title"
               :loading="pending && actionErrorTitle === 'Could not update ticket title'"
               :disabled="controlsDisabled"
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-            />
-          </div>
-        </form>
-      </template>
-    </UModal>
-
-    <UModal
-      v-model:open="linkModalOpen"
-      title="Add external link"
-      description="Add a web link related to this ticket."
-      :content="modalFormShortcutContent()"
-      :dismissible="!pending"
-    >
-      <template #body>
-        <form
-          class="space-y-3"
-          @keydown.capture="submitModalFormOnShortcut"
-          v-modal-autofocus
-          @submit.prevent="addLink"
-        >
-          <UAlert
-            v-if="linkError"
-            role="alert"
-            color="error"
-            title="Could not add external link"
-            :description="linkError"
-          />
-          <UFormField label="Link label" hint="Optional">
-            <UInput v-model="label" class="w-full" maxlength="200" />
-          </UFormField>
-          <UFormField label="URL" required>
-            <UInput
-              v-model="url"
-              data-modal-autofocus
-              type="url"
-              class="w-full"
-              placeholder="https://example.com"
-              required
-            />
-          </UFormField>
-          <div class="flex justify-end gap-2">
-            <UButton
-              type="button"
-              color="neutral"
-              variant="outline"
-              icon="lucide:x"
-              label="Cancel"
-              :disabled="pending"
-              @click="linkModalOpen = false"
-            />
-            <UButton
-              type="submit"
-              icon="lucide:plus"
-              label="Add link"
-              :loading="pending && actionErrorTitle === 'Could not add external link'"
-              :disabled="controlsDisabled || !url.trim()"
               aria-keyshortcuts="Meta+Enter Control+Enter"
             />
           </div>

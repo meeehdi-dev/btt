@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '../../db'
-import { client, project, release, ticket, ticketLink, timeEntry } from '../../db/schema'
+import { client, project, release, ticket, timeEntry } from '../../db/schema'
 import { includeArchived, queryOf, requireUserId, validation } from '../../utils/domain'
 import { promiseEffect } from '../../utils/effect'
 import { defineEffectHandler } from '../../utils/effect-handler'
@@ -94,37 +94,21 @@ export default defineEffectHandler((event) =>
     const ids = visibleTickets.map(({ ticket: record }) => record.id)
     if (!ids.length) return { tickets: [] }
 
-    const [usage, links] = yield* promiseEffect('load ticket usage and links', () =>
-      Promise.all([
-        db
-          .select({
-            ticketId: timeEntry.ticketId,
-            minutes: sql<number>`coalesce(sum(${timeEntry.durationMinutes}), 0)::double precision`,
-          })
-          .from(timeEntry)
-          .where(inArray(timeEntry.ticketId, ids))
-          .groupBy(timeEntry.ticketId),
-        db
-          .select({
-            id: ticketLink.id,
-            ticketId: ticketLink.ticketId,
-            label: ticketLink.label,
-            url: ticketLink.url,
-          })
-          .from(ticketLink)
-          .where(inArray(ticketLink.ticketId, ids))
-          .orderBy(asc(ticketLink.label), asc(ticketLink.id)),
-      ]),
+    const usage = yield* promiseEffect('load ticket usage', () =>
+      db
+        .select({
+          ticketId: timeEntry.ticketId,
+          minutes: sql<number>`coalesce(sum(${timeEntry.durationMinutes}), 0)::double precision`,
+        })
+        .from(timeEntry)
+        .where(inArray(timeEntry.ticketId, ids))
+        .groupBy(timeEntry.ticketId),
     )
     const minutesByTicket = new Map(usage.map((row) => [row.ticketId, row.minutes]))
-    const linksById = new Map<string, { id: string; label: string | null; url: string }[]>()
-    for (const { id, ticketId, label, url } of links)
-      linksById.set(ticketId, [...(linksById.get(ticketId) ?? []), { id, label, url }])
     return {
       tickets: visibleTickets.map(({ releaseTargetDate: _releaseTargetDate, ...item }) => ({
         ...item,
         trackedMinutes: minutesByTicket.get(item.ticket.id) ?? 0,
-        externalLinks: linksById.get(item.ticket.id) ?? [],
       })),
     }
   }),

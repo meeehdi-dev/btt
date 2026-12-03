@@ -19,10 +19,9 @@ Make time usage, hierarchy size and ticket context readable at a glance with con
 
 - Tracked time is muted/neutral everywhere (ticket cards, ticket detail, Agenda entries). There is no estimate, usage ratio, color or percentage (ADR 0067).
 
-### Optional external-link labels
+### External-link display
 
-- Link labels are optional; URLs stay required and validated. An omitted label on create is stored as NULL; on PATCH, omitting preserves it and explicit `null` clears it. Blank form labels are omitted.
-- A link shows its custom label, otherwise the URL hostname (including subdomains).
+- A ticket's single external link has no label and shows its URL hostname, including subdomains (ADR 0068).
 
 ### Hierarchy metrics and layout
 
@@ -53,3 +52,4 @@ Usage reads consistently across Board, release and detail views, and tracked tim
 
 - 2026-11-21: Rewritten to goal-level form; absorbed ADR 0019 (usage contrast; the Today summary clause is dropped as the Agenda now uses progress bars) and ADR 0047 (neutral tracked time without an estimate); removed the "supersedes parts of 0017–0019" line.
 - 2026-11-23: Usage-ratio colors, percentages and related-ticket triggers removed with estimates and relations (ADR 0067); tracked time is always muted. Link labels and hierarchy metrics unchanged.
+- 2026-12-03: Link labels removed with the single ticket link (ADR 0068); the link shows its hostname.

@@ -586,7 +586,10 @@ async function markDone() {
                         />
                       </template>
                     </USelect>
-                    <TicketContextPopovers class="shrink-0" :external-links="item.externalLinks" />
+                    <TicketContextPopovers
+                      class="shrink-0"
+                      :external-url="item.ticket.externalUrl"
+                    />
                   </div>
                 </template>
               </EntityCard>

@@ -16,7 +16,7 @@ export type AgendaTicketFields = {
   clientArchivedAt: string | null
   status: TicketStatus
   priority: TicketPriorityValue
-  externalLinks: { id: string; label: string | null; url: string }[]
+  externalUrl: string | null
 }
 
 export const defaultAgendaSettings = {

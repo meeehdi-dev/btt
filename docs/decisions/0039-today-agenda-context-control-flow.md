@@ -17,7 +17,7 @@ An Agenda entry's context controls read as one left-to-right group, without chan
 
 - In Agenda entries, the available context controls form one ordered strip: client, project, release, external-link trigger. The status control is not in the strip; it is the icon beside the ticket title (ADR 0048).
 - In fixed-height entries shorter than 90 minutes, the strip stays on one line and scrolls horizontally on overflow. From 90 minutes up, and in natural-height cards, it wraps.
-- The external-link trigger stays icon-only with their existing popovers, accessible names, filter/open actions and safe external anchors.
+- The external-link trigger stays icon-only with its accessible name, tooltip and safe external anchor.
 - This applies to Agenda entries only; other card surfaces keep their layout. Time-block geometry, durations, overlap behavior and adjacent-entry placement are unchanged.
 
 ## Consequences
@@ -38,3 +38,4 @@ Short entries may need horizontal scrolling to reach trailing icons, so keyboard
 
 - 2026-11-21: Rewritten to goal-level form; folded in ADR 0044's status-menu clause and ADR 0048 (status is now the title icon, not a strip badge); renamed Today to Agenda; ADR 0038 is history.
 - 2026-11-23: The related-ticket trigger was removed with related tickets (ADR 0067); the strip is client, project, release, external links.
+- 2026-12-03: The external-link trigger opens the ticket's single link directly instead of a popover (ADR 0068).

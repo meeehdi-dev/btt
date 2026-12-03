@@ -73,8 +73,14 @@ const modalDescription = computed(
     })[step.value],
 )
 
-async function startHierarchy() {
+async function startHierarchy(linkedProjectId?: string) {
   if (hierarchyBusy.value) return
+  // A recognised link already names the project: go straight to its release.
+  if (linkedProjectId) {
+    projectId.value = linkedProjectId
+    step.value = 'release'
+    return
+  }
   hierarchyBusy.value = true
   hierarchyError.value = ''
   step.value = 'loading'

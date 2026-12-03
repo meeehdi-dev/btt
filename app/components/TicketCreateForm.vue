@@ -7,11 +7,9 @@ import {
   ticketPriorityOptions,
   type TicketPriorityOptionValue,
 } from '#shared/ticket-priority'
-import { ticketLinkLabel } from '~/utils/ticket-link-label'
-import {
-  modalFormShortcutContent,
-  submitModalFormOnShortcut,
-} from '~/composables/modal-form-shortcuts'
+import { submitModalFormOnShortcut } from '~/composables/modal-form-shortcuts'
+import { useTicketLink } from '~/composables/useTicketLink'
+import { linkReleaseChoice, nextTicketTitle } from '#shared/ticket-url-match'
 
 const props = withDefaults(
   defineProps<{ initialReleaseId?: string; cancelLabel?: string; active?: boolean }>(),
@@ -24,7 +22,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   created: [id: string]
   cancel: []
-  createPrerequisite: []
+  createPrerequisite: [projectId?: string]
   pendingChange: [pending: boolean]
 }>()
 
@@ -41,58 +39,93 @@ const releases = computed(() => releaseData.value?.releases ?? [])
 const releaseSearchInput = useSelectSearchInput('Search releases…')
 const releasePickerOpen = ref(false)
 const releaseId = ref(props.initialReleaseId)
-watch(
-  [releases, () => props.initialReleaseId],
-  ([available, initialId]) => {
-    if (initialId && available.some((item) => item.release.id === initialId)) {
-      releaseId.value = initialId
-      return
-    }
-    if (!available.some((item) => item.release.id === releaseId.value)) releaseId.value = ''
-  },
-  { immediate: true },
-)
 const title = ref('')
 const description = ref('')
 const priorityOption = ref<TicketPriorityOptionValue>('none')
 const selectedPriority = computed(() => ticketPriorityFromOption(priorityOption.value) ?? null)
-const links = ref<{ label: string; url: string }[]>([])
-const linkModalOpen = ref(false)
-const linkDraftLabel = ref('')
-const linkDraftUrl = ref('')
-const linkError = ref('')
+const externalUrl = ref('')
 const pending = ref(false)
 const errorMessage = ref('')
 watch(pending, (value) => emit('pendingChange', value))
 
-const selectedRelease = computed(() =>
-  releases.value.find((item) => item.release.id === releaseId.value),
+const linkState = reactive(await useTicketLink({ url: externalUrl, releases }))
+// Releases the ticket may use: the linked project's releases, or all of them without a match.
+const allowedRelease = (id: string) =>
+  linkState.candidateReleases.some((item) => item.release.id === id)
+watch(
+  [releases, () => props.initialReleaseId],
+  ([, initialId]) => {
+    // A recognised link wins over the page's initial release when they disagree.
+    if (initialId && allowedRelease(initialId)) {
+      releaseId.value = initialId
+      return
+    }
+    if (!allowedRelease(releaseId.value)) releaseId.value = ''
+  },
+  { immediate: true },
 )
+const releaseOptions = computed(() =>
+  linkState.candidateReleases.map((item) => ({
+    label: `${item.projectName} · ${item.release.name}`,
+    value: item.release.id,
+  })),
+)
+// Last title the link filled in; the user's own title is never overwritten.
+let autoTitle: string | null = null
+watch(
+  () => [linkState.match, linkState.candidateReleases] as const,
+  ([match, candidates]) => {
+    if (!match) return
+    const nextTitle = nextTicketTitle(title.value, autoTitle, match.title)
+    if (nextTitle) title.value = autoTitle = nextTitle
+    const choice = linkReleaseChoice(
+      releaseId.value,
+      candidates.map((item) => item.release.id),
+    )
+    if (choice.kind === 'select') releaseId.value = choice.releaseId
+    else if (choice.kind !== 'keep') releaseId.value = ''
+  },
+)
+const matchedProjectWithoutRelease = computed(() =>
+  linkState.match && !linkState.candidateReleases.length ? linkState.match.project : null,
+)
+
 const canSubmit = computed(
   () =>
-    releases.value.some((item) => item.release.id === releaseId.value) &&
-    title.value.trim().length > 0,
+    allowedRelease(releaseId.value) &&
+    title.value.trim().length > 0 &&
+    linkState.valid &&
+    !linkState.duplicate,
+)
+
+const linkHelp = computed(() => {
+  if (!externalUrl.value.trim() || !linkState.valid) return undefined
+  const match = linkState.match
+  if (!match) return 'No project matches this link. Fill in the ticket manually.'
+  const count = linkState.candidateReleases.length
+  if (!count) return undefined
+  return `${match.project.name}: ${count === 1 ? 'release selected' : `choose one of ${count} releases`}.`
+})
+
+const duplicateDescription = computed(() =>
+  linkState.duplicate ? `It belongs to ticket “${linkState.duplicate.title}”.` : undefined,
+)
+const duplicateActions = computed(() =>
+  linkState.duplicate
+    ? [
+        {
+          label: 'Open ticket',
+          to: `/tickets/${linkState.duplicate.id}`,
+          color: 'neutral' as const,
+          variant: 'outline' as const,
+        },
+      ]
+    : [],
 )
 
 function selectRelease(id: string) {
   releaseId.value = id
   releasePickerOpen.value = false
-}
-function openLinkModal() {
-  linkDraftLabel.value = ''
-  linkDraftUrl.value = ''
-  linkError.value = ''
-  linkModalOpen.value = true
-}
-function saveDraftLink() {
-  try {
-    const url = new URL(linkDraftUrl.value)
-    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Enter a valid web URL.')
-    links.value.push({ label: linkDraftLabel.value.trim(), url: linkDraftUrl.value.trim() })
-    linkModalOpen.value = false
-  } catch {
-    linkError.value = 'Enter a valid http or https URL.'
-  }
 }
 
 async function submit() {
@@ -108,7 +141,7 @@ async function submit() {
           title: title.value.trim(),
           description: description.value,
           priority: selectedPriority.value,
-          links: links.value.map(({ label, url }) => ({ ...(label ? { label } : {}), url })),
+          externalUrl: externalUrl.value.trim() || null,
         },
         signal,
       }),
@@ -149,17 +182,49 @@ async function submit() {
       @keydown.capture="submitModalFormOnShortcut"
       @submit.prevent="submit"
     >
-      <UFormField v-if="releases.length" label="Release" required>
+      <UFormField
+        label="Link"
+        hint="Optional"
+        :error="!linkState.valid ? 'Enter a valid http or https URL.' : undefined"
+        :help="linkHelp"
+      >
+        <UInput
+          v-model="externalUrl"
+          data-modal-autofocus
+          type="url"
+          class="w-full"
+          placeholder="https://company.atlassian.net/browse/KEY-123"
+          :disabled="pending"
+        />
+      </UFormField>
+      <UAlert
+        v-if="duplicateDescription"
+        role="alert"
+        color="error"
+        title="This link is already used"
+        :description="duplicateDescription"
+        :actions="duplicateActions"
+      />
+      <div v-if="matchedProjectWithoutRelease" class="space-y-2">
+        <UAlert
+          color="warning"
+          title="Create a release first"
+          :description="`${matchedProjectWithoutRelease.name} has no active release. Your ticket draft will be kept while you create one.`"
+        />
+        <UButton
+          type="button"
+          icon="lucide:plus"
+          :label="`Create a ${matchedProjectWithoutRelease.name} release`"
+          :disabled="pending"
+          @click="emit('createPrerequisite', matchedProjectWithoutRelease.id)"
+        />
+      </div>
+      <UFormField v-else-if="releases.length" label="Release" required>
         <USelectMenu
           :model-value="releaseId"
           v-model:open="releasePickerOpen"
           value-key="value"
-          :items="
-            releases.map((item) => ({
-              label: `${item.projectName} · ${item.release.name}`,
-              value: item.release.id,
-            }))
-          "
+          :items="releaseOptions"
           :search-input="releaseSearchInput"
           aria-label="Release"
           class="w-full"
@@ -185,7 +250,6 @@ async function submit() {
       <UFormField label="Title" required>
         <UInput
           v-model="title"
-          data-modal-autofocus
           class="w-full"
           maxlength="200"
           placeholder="Implement feature"
@@ -215,42 +279,6 @@ async function submit() {
         </USelect>
       </UFormField>
 
-      <div class="space-y-2 border-t border-muted pt-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="font-medium text-highlighted">External links</h2>
-          <UButton
-            type="button"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            icon="lucide:plus"
-            label="Add link"
-            :disabled="pending"
-            @click="openLinkModal"
-          />
-        </div>
-        <ul v-if="links.length" class="space-y-2">
-          <li
-            v-for="(link, index) in links"
-            :key="`${link.url}-${index}`"
-            class="flex min-w-0 items-center justify-between gap-2 rounded-md border border-muted bg-elevated/50 px-2 py-1"
-          >
-            <span class="min-w-0 truncate text-sm">{{
-              link.label || ticketLinkLabel(null, link.url)
-            }}</span>
-            <UButton
-              type="button"
-              color="error"
-              variant="ghost"
-              icon="lucide:x"
-              :aria-label="`Remove link ${index + 1}`"
-              @click="links.splice(index, 1)"
-            />
-          </li>
-        </ul>
-        <p v-else class="text-sm text-muted">No external links added.</p>
-      </div>
-
       <UAlert v-if="errorMessage" role="alert" color="error" title="Could not create ticket">
         {{ errorMessage }}
       </UAlert>
@@ -275,60 +303,4 @@ async function submit() {
       </div>
     </form>
   </div>
-
-  <UModal
-    v-model:open="linkModalOpen"
-    title="Add external link"
-    description="Stage a web link to include when this ticket is created."
-    :content="modalFormShortcutContent()"
-    :dismissible="!pending"
-  >
-    <template #body>
-      <form
-        class="space-y-3"
-        @keydown.capture="submitModalFormOnShortcut"
-        v-modal-autofocus
-        @submit.prevent="saveDraftLink"
-      >
-        <UAlert
-          v-if="linkError"
-          role="alert"
-          color="error"
-          title="Could not add external link"
-          :description="linkError"
-        />
-        <UFormField label="Link label" hint="Optional">
-          <UInput v-model="linkDraftLabel" class="w-full" maxlength="200" :disabled="pending" />
-        </UFormField>
-        <UFormField label="URL" required>
-          <UInput
-            v-model="linkDraftUrl"
-            data-modal-autofocus
-            type="url"
-            class="w-full"
-            placeholder="https://example.com"
-            required
-            :disabled="pending"
-          />
-        </UFormField>
-        <div class="flex justify-end gap-2">
-          <UButton
-            type="button"
-            color="neutral"
-            variant="ghost"
-            icon="lucide:x"
-            label="Cancel"
-            @click="linkModalOpen = false"
-          />
-          <UButton
-            type="submit"
-            icon="lucide:plus"
-            label="Add link"
-            :disabled="pending"
-            aria-keyshortcuts="Meta+Enter Control+Enter"
-          />
-        </div>
-      </form>
-    </template>
-  </UModal>
 </template>

@@ -89,6 +89,12 @@ export const project = pgTable(
       .references(() => client.id, { onDelete: 'restrict' }),
     name: text('name').notNull(),
     color: text('color').notNull(),
+    jiraDomain: text('jira_domain'),
+    ticketKeyPrefixes: text('ticket_key_prefixes')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    githubRepository: text('github_repository'),
     archivedAt: timestamp('archived_at'),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
@@ -126,24 +132,12 @@ export const ticket = pgTable(
     description: text('description').notNull().default(''),
     status: ticketStatus('status').notNull().default('Idea'),
     priority: ticketPriority('priority'),
+    externalUrl: text('external_url'),
     archivedAt: timestamp('archived_at'),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
   },
   (table) => [index('ticket_release_id_idx').on(table.releaseId)],
-)
-
-export const ticketLink = pgTable(
-  'ticket_link',
-  {
-    id: uuid('id').primaryKey(),
-    ticketId: uuid('ticket_id')
-      .notNull()
-      .references(() => ticket.id, { onDelete: 'restrict' }),
-    label: text('label'),
-    url: text('url').notNull(),
-  },
-  (table) => [index('ticket_link_ticket_id_idx').on(table.ticketId)],
 )
 
 export const userSettings = pgTable(
@@ -207,7 +201,6 @@ export const appSchema = {
   project,
   release,
   ticket,
-  ticketLink,
   timeEntry,
   userSettings,
 }

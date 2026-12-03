@@ -20,7 +20,6 @@ Ordinary edits never reorder collections, so users can find items where they lef
 - Tickets: `createdAt` DESC, then ID DESC.
 - Global search ranks by `updatedAt` DESC with an ID tie-break.
 - Agenda entries are chronological by start minute and ID. Ticket time history is date DESC, start minute DESC, ID DESC.
-- Ticket-detail external links by label ASC/ID ASC.
 - `updatedAt` keeps updating on edits but is not used for ordering except search.
 - Release detail partitions its tickets into unfinished first (including On hold), then a full-width separator labeled Done and a Done section below, keeping API order within each section. Empty sections and the separator are omitted; with no tickets, the single empty state shows. A status change across the Done boundary moves the card after refresh. Done tickets stay visible and fully interactive; there is no filter or collapse. Completion counts use the full list.
 
@@ -44,3 +43,4 @@ Release ordering is the shared `compareReleases`. The Done partition lives in th
 
 - 2026-11-21: Rewritten to goal-level form; folded ADR 0063's Done-section ordering clause.
 - 2026-11-23: Estimate grouping and related-ticket ordering removed (ADR 0067); tickets sort by `createdAt` DESC, ID DESC.
+- 2026-12-03: Ticket-detail link ordering removed; a ticket has a single link (ADR 0068).

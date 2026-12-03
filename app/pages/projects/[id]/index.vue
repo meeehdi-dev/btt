@@ -3,6 +3,15 @@ import { modalFormShortcutContent } from '~/composables/modal-form-shortcuts'
 import { trackAppApiFetch } from '~/composables/useAppDataInvalidation'
 import { useEntityDetailContext } from '~/composables/useEntityDetailContext'
 import { inlineNameField, useInlineEntityFields } from '~/composables/useInlineEntityFields'
+import {
+  formatTicketKeyPrefixes,
+  githubRepositoryError,
+  jiraDomainError,
+  normalizeGithubRepository,
+  normalizeJiraDomain,
+  parseTicketKeyPrefixes,
+  ticketKeyPrefixesError,
+} from '#shared/project-link-settings'
 
 definePageMeta({ layout: 'dashboard', middleware: 'auth' })
 
@@ -26,6 +35,11 @@ const {
 const project = computed(() => projectData.value)
 const nameDraft = ref(project.value?.project.name ?? '')
 const colorDraft = ref(project.value?.project.color ?? '#3b82f6')
+const jiraDomainDraft = ref(project.value?.project.jiraDomain ?? '')
+const ticketKeyPrefixesDraft = ref(
+  formatTicketKeyPrefixes(project.value?.project.ticketKeyPrefixes ?? []),
+)
+const githubRepositoryDraft = ref(project.value?.project.githubRepository ?? '')
 const inlineFields = useInlineEntityFields({
   resource: 'project',
   entityName: 'project',
@@ -42,6 +56,30 @@ const inlineFields = useInlineEntityFields({
       read: (entity) => entity.project.color,
       toPatch: (value) => ({ color: value }),
       successTitle: 'Project color saved.',
+    },
+    jiraDomain: {
+      draft: jiraDomainDraft,
+      read: (entity) => entity.project.jiraDomain ?? '',
+      normalize: normalizeJiraDomain,
+      validate: (value) => jiraDomainError(normalizeJiraDomain(value)),
+      toPatch: (value) => ({ jiraDomain: value || null }),
+      successTitle: 'Jira domain saved.',
+    },
+    ticketKeyPrefixes: {
+      draft: ticketKeyPrefixesDraft,
+      read: (entity) => formatTicketKeyPrefixes(entity.project.ticketKeyPrefixes),
+      normalize: (value) => formatTicketKeyPrefixes(parseTicketKeyPrefixes(value)),
+      validate: (value) => ticketKeyPrefixesError(parseTicketKeyPrefixes(value)),
+      toPatch: (value) => ({ ticketKeyPrefixes: parseTicketKeyPrefixes(value) }),
+      successTitle: 'Jira key prefixes saved.',
+    },
+    githubRepository: {
+      draft: githubRepositoryDraft,
+      read: (entity) => entity.project.githubRepository ?? '',
+      normalize: normalizeGithubRepository,
+      validate: (value) => githubRepositoryError(normalizeGithubRepository(value)),
+      toPatch: (value) => ({ githubRepository: value || null }),
+      successTitle: 'GitHub repository saved.',
     },
   },
   applyPatch: (patch) => {
@@ -238,6 +276,50 @@ function releaseProgressText(releaseName: string, doneTicketCount: number, ticke
       :state="nameColorFieldState"
       @save-name="saveField('name', nameDraft)"
     >
+      <template #extra-fields>
+        <UFormField
+          label="Jira domain"
+          hint="Optional"
+          :error="fieldErrors.jiraDomain || undefined"
+        >
+          <UInput
+            v-model="jiraDomainDraft"
+            class="w-full"
+            placeholder="company.atlassian.net"
+            :disabled="!!pendingField || actionNeedsRefresh"
+            @blur="saveField('jiraDomain', jiraDomainDraft)"
+            @keydown.enter.prevent="saveField('jiraDomain', jiraDomainDraft)"
+          />
+        </UFormField>
+        <UFormField
+          label="Jira key prefixes"
+          hint="Comma-separated"
+          :error="fieldErrors.ticketKeyPrefixes || undefined"
+        >
+          <UInput
+            v-model="ticketKeyPrefixesDraft"
+            class="w-full"
+            placeholder="JDA, RI"
+            :disabled="!!pendingField || actionNeedsRefresh"
+            @blur="saveField('ticketKeyPrefixes', ticketKeyPrefixesDraft)"
+            @keydown.enter.prevent="saveField('ticketKeyPrefixes', ticketKeyPrefixesDraft)"
+          />
+        </UFormField>
+        <UFormField
+          label="GitHub repository"
+          hint="Optional"
+          :error="fieldErrors.githubRepository || undefined"
+        >
+          <UInput
+            v-model="githubRepositoryDraft"
+            class="w-full"
+            placeholder="owner/repo"
+            :disabled="!!pendingField || actionNeedsRefresh"
+            @blur="saveField('githubRepository', githubRepositoryDraft)"
+            @keydown.enter.prevent="saveField('githubRepository', githubRepositoryDraft)"
+          />
+        </UFormField>
+      </template>
       <template #feedback>
         <div v-if="lifecycleError || actionNeedsRefresh" class="space-y-2">
           <UAlert

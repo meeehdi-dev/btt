@@ -172,7 +172,7 @@ const hierarchyItems = computed(() => [
         @filter="(kind, id) => emit('filter', kind, id)"
       >
         <template #trailing>
-          <TicketContextPopovers :external-links="row.externalLinks" :compact="compactTimeline" />
+          <TicketContextPopovers :external-url="row.externalUrl" :compact="compactTimeline" />
         </template>
       </TicketHierarchyBadges>
     </div>

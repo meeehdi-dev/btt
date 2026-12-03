@@ -43,11 +43,9 @@ describe('modal primary-field autofocus', () => {
     ['components/ClientCreateForm.vue', 'name'],
     ['components/ProjectCreateForm.vue', 'name'],
     ['components/ReleaseCreateForm.vue', 'name'],
-    ['components/TicketCreateForm.vue', 'title'],
-    ['components/TicketCreateForm.vue', 'linkDraftUrl'],
+    ['components/TicketCreateForm.vue', 'externalUrl'],
     ['components/SettingsModal.vue', 'start'],
     ['pages/tickets/[id]/index.vue', 'titleDraft'],
-    ['pages/tickets/[id]/index.vue', 'url'],
     ['pages/agenda.vue', 'editingTime'],
   ])('declares the expected primary field in %s: %s', (path, model) => {
     const source = readFileSync(`${process.cwd()}/app/${path}`, 'utf8')

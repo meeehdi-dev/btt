@@ -5,7 +5,7 @@ import type { Ticket } from '../../server/db/schema'
 
 type BoardTicket = Pick<
   Ticket,
-  'id' | 'title' | 'description' | 'status' | 'priority' | 'releaseId'
+  'id' | 'title' | 'description' | 'status' | 'priority' | 'releaseId' | 'externalUrl'
 > & {
   archivedAt: string | null
 }
@@ -19,7 +19,6 @@ const props = defineProps<{
     projectId: string
     projectName: string
     releaseName: string
-    externalLinks: { id: string; label: string | null; url: string }[]
   }
   changing: boolean
   busy: boolean
@@ -144,7 +143,11 @@ function dragEnd() {
           @filter="(kind, id) => emit('filter', kind, id)"
         >
           <template #trailing>
-            <TicketContextPopovers class="shrink-0" :external-links="item.externalLinks" compact />
+            <TicketContextPopovers
+              class="shrink-0"
+              :external-url="item.ticket.externalUrl"
+              compact
+            />
           </template>
         </TicketHierarchyBadges>
       </div>

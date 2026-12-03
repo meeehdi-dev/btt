@@ -104,5 +104,6 @@ NNNN-short-descriptive-slug.md
 | [0065](0065-node-26-and-release-cooldown.md)                               | Superseded | Node 26 baseline and 7-day release cooldown                                 |
 | [0066](0066-latest-node-lts-with-mise.md)                                  | Accepted   | Runtime and dependency freshness                                            |
 | [0067](0067-remove-estimates-related-tickets-and-filtered-agenda-hours.md) | Accepted   | Remove ticket estimates and related tickets; show filtered Agenda day hours |
+| [0068](0068-single-ticket-link-and-url-prefill.md)                         | Accepted   | Single ticket link and URL-based ticket prefill                             |
 
 Superseded ADRs are history, not rules; follow their "Superseded by" link for current intent.

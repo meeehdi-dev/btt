@@ -1,12 +1,12 @@
 import { Effect, Schema } from 'effect'
 import type { H3Event } from 'h3'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, arrayOverlaps, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm'
 import { db } from '../db'
 import { client, project, release, ticket } from '../db/schema'
 import { ValidationError } from './errors'
-import { idParam, notFound, requireUserId } from '../utils/domain'
+import { conflict, idParam, notFound, requireUserId } from '../utils/domain'
 import { promiseEffect } from '../utils/effect'
-import { externalUrl as validateUrl } from '../../shared/ticket-url'
+import { normalizeTicketUrl } from '../../shared/ticket-url-match'
 
 const Id = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
@@ -94,9 +94,118 @@ export function visibleTicket(
   return Effect.succeed(record)
 }
 
-export function externalUrl(input: string) {
+/** Validates and canonicalises a ticket link (see shared/ticket-url-match.ts). */
+export function ticketUrl(input: string) {
   return Effect.try({
-    try: () => validateUrl(input),
+    try: () => normalizeTicketUrl(input),
     catch: () => new ValidationError({ message: 'A valid http(s) URL is required' }),
+  })
+}
+
+function userReleaseIds(userId: string) {
+  return db
+    .select({ id: release.id })
+    .from(release)
+    .where(
+      inArray(
+        release.projectId,
+        db
+          .select({ id: project.id })
+          .from(project)
+          .where(
+            inArray(
+              project.clientId,
+              db.select({ id: client.id }).from(client).where(eq(client.userId, userId)),
+            ),
+          ),
+      ),
+    )
+}
+
+/** Another ticket of this user already using the link, archived tickets included. */
+export function ticketUsingUrl(userId: string, url: string, exceptTicketId?: string) {
+  return promiseEffect('check ticket link uniqueness', () =>
+    db
+      .select({ id: ticket.id, title: ticket.title })
+      .from(ticket)
+      .where(
+        and(
+          eq(ticket.externalUrl, url),
+          exceptTicketId ? ne(ticket.id, exceptTicketId) : undefined,
+          inArray(ticket.releaseId, userReleaseIds(userId)),
+        ),
+      )
+      .limit(1),
+  ).pipe(Effect.map(([record]) => record))
+}
+
+// shortcut: uniqueness is checked in the app, not by an index (ticket has no user_id),
+// so two concurrent submits could both pass; add ticket.user_id + unique index if that matters.
+/** Normalises an optional ticket link and rejects it when another ticket already uses it. */
+export function uniqueTicketUrl(
+  userId: string,
+  input: string | null | undefined,
+  exceptTicketId?: string,
+) {
+  return Effect.gen(function* () {
+    if (!input) return null
+    const url = yield* ticketUrl(input)
+    const existing = yield* ticketUsingUrl(userId, url, exceptTicketId)
+    if (existing) return yield* conflict(`This link is already used by ticket "${existing.title}"`)
+    return url
+  })
+}
+
+function otherProject(userId: string, projectId: string, where: SQL | undefined) {
+  return promiseEffect('check project ticket-link settings', () =>
+    db
+      .select({ name: project.name })
+      .from(project)
+      .where(
+        and(
+          ne(project.id, projectId),
+          where,
+          // Only active projects take part in link matching, so only they hold a claim.
+          isNull(project.archivedAt),
+          inArray(
+            project.clientId,
+            db
+              .select({ id: client.id })
+              .from(client)
+              .where(and(eq(client.userId, userId), isNull(client.archivedAt))),
+          ),
+        ),
+      )
+      .limit(1),
+  ).pipe(Effect.map(([record]) => record))
+}
+
+/** Rejects project ticket-link settings that another active project of the user already claims. */
+export function uniqueProjectLinkSettings(
+  userId: string,
+  projectId: string,
+  settings: {
+    jiraDomain: string | null
+    ticketKeyPrefixes: readonly string[]
+    githubRepository: string | null
+  },
+) {
+  const others = (where: SQL | undefined) => otherProject(userId, projectId, where)
+  return Effect.gen(function* () {
+    if (settings.jiraDomain && settings.ticketKeyPrefixes.length) {
+      const other = yield* others(
+        and(
+          eq(project.jiraDomain, settings.jiraDomain),
+          arrayOverlaps(project.ticketKeyPrefixes, [...settings.ticketKeyPrefixes]),
+        ),
+      )
+      if (other)
+        return yield* conflict(`Project "${other.name}" already uses one of these Jira prefixes`)
+    }
+    if (settings.githubRepository) {
+      const other = yield* others(eq(project.githubRepository, settings.githubRepository))
+      if (other)
+        return yield* conflict(`Project "${other.name}" already uses this GitHub repository`)
+    }
   })
 }

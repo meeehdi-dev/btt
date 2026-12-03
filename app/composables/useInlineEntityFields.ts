@@ -67,7 +67,10 @@ export function useInlineEntityFields<T, Field extends string>(options: {
       return
     }
     const normalized = definition.normalize?.(value) ?? value
-    if (normalized === definition.read(entity)) return
+    if (normalized === definition.read(entity)) {
+      definition.draft.value = normalized
+      return
+    }
 
     pendingField.value = field
     lifecycleError.value = ''
@@ -82,6 +85,7 @@ export function useInlineEntityFields<T, Field extends string>(options: {
         return
       }
       options.applyPatch(patch)
+      definition.draft.value = normalized
       const refreshed = await invalidateMutation(options.resource)
       reportWrite(refreshed, { title: definition.successTitle })
       if (refreshed._tag === 'Failure') {

@@ -1,16 +1,11 @@
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import {
-  TicketCreate,
-  TicketLinkCreate,
-  TicketLinkUpdate,
-  TicketUpdate,
-} from '../../server/domain/schemas'
+import { ProjectUpdate, TicketCreate, TicketUpdate } from '../../server/domain/schemas'
 import { nextStatus, ticketStatuses, ticketStatusIcons } from '../../shared/ticket-status'
 import { ticketPriority, ticketStatus } from '../../server/db/schema'
 import { ticketPriorities } from '../../shared/ticket-priority'
 import { externalUrl } from '../../shared/ticket-url'
-import { ticketLinkLabel } from '../../app/utils/ticket-link-label'
+import { ticketLinkHost } from '../../app/utils/ticket-link-host'
 
 const decode = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, input: unknown) =>
   Schema.decodeUnknownPromise(schema)(input)
@@ -68,51 +63,43 @@ describe('ticket workflow', () => {
     await expect(
       decode(TicketCreate, {
         releaseId: 'r',
-        title: 'Linked work',
-        links: [{ label: 'PR', url: 'https://example.com' }],
+        title: 'JDA-862',
+        externalUrl: 'https://lvmh-maisons.atlassian.net/browse/JDA-862',
       }),
-    ).resolves.toMatchObject({ links: [{ label: 'PR' }] })
+    ).resolves.toMatchObject({ externalUrl: 'https://lvmh-maisons.atlassian.net/browse/JDA-862' })
+    await expect(decode(TicketUpdate, { externalUrl: null })).resolves.toEqual({
+      externalUrl: null,
+    })
     await expect(
-      decode(TicketCreate, {
-        releaseId: 'r',
-        title: 'Unlabeled link',
-        links: [{ url: 'https://jira.atlassian.com/browse/NXMR-1' }],
-      }),
-    ).resolves.toMatchObject({ links: [{ url: 'https://jira.atlassian.com/browse/NXMR-1' }] })
+      decode(TicketCreate, { releaseId: 'r', title: 'Old shape', links: [] }),
+    ).resolves.not.toHaveProperty('links')
     await expect(
-      decode(TicketCreate, {
-        releaseId: 'r',
-        title: 'Invalid link',
-        links: [{ label: '', url: 'https://example.com' }],
-      }),
+      decode(TicketUpdate, { externalUrl: `https://example.com/${'a'.repeat(2000)}` }),
     ).rejects.toThrow()
   })
-  it('validates link and relation payloads and safe URLs', async () => {
+  it('validates project ticket-link settings and safe URLs', async () => {
     await expect(
-      decode(TicketLinkCreate, { label: 'PR', url: 'https://example.com' }),
-    ).resolves.toBeTruthy()
+      decode(ProjectUpdate, {
+        jiraDomain: 'lvmh-maisons.atlassian.net',
+        ticketKeyPrefixes: ['JDA', 'LVMHCOM', 'TP2'],
+        githubRepository: 'meeehdi-dev/btt',
+      }),
+    ).resolves.toMatchObject({ ticketKeyPrefixes: ['JDA', 'LVMHCOM', 'TP2'] })
     await expect(
-      decode(TicketLinkCreate, { url: 'https://jira.atlassian.com/browse/NXMR-1' }),
-    ).resolves.toMatchObject({ url: 'https://jira.atlassian.com/browse/NXMR-1' })
-    await expect(
-      decode(TicketLinkCreate, { label: null, url: 'https://example.com' }),
-    ).resolves.toMatchObject({ label: null })
-    await expect(
-      decode(TicketLinkCreate, { label: '', url: 'https://example.com' }),
-    ).rejects.toThrow()
-    await expect(decode(TicketLinkUpdate, {})).resolves.toEqual({})
-    await expect(decode(TicketLinkUpdate, { label: null })).resolves.toMatchObject({
-      label: null,
-    })
-    await expect(decode(TicketLinkUpdate, { url: 'https://example.com' })).resolves.toMatchObject({
-      url: 'https://example.com',
-    })
+      decode(ProjectUpdate, { jiraDomain: null, ticketKeyPrefixes: [], githubRepository: null }),
+    ).resolves.toEqual({ jiraDomain: null, ticketKeyPrefixes: [], githubRepository: null })
+    for (const invalid of [
+      { jiraDomain: 'https://lvmh-maisons.atlassian.net' },
+      { jiraDomain: 'LVMH.atlassian.net' },
+      { ticketKeyPrefixes: ['jda'] },
+      { ticketKeyPrefixes: ['J'] },
+      { ticketKeyPrefixes: ['1AB'] },
+      { githubRepository: 'btt' },
+      { githubRepository: 'Owner/Repo' },
+    ])
+      await expect(decode(ProjectUpdate, invalid)).rejects.toThrow()
     expect(externalUrl('https://example.com/path')).toBe('https://example.com/path')
-    expect(ticketLinkLabel('Pull request', 'https://example.com/pr')).toBe('Pull request')
-    expect(ticketLinkLabel(null, 'https://jira.atlassian.com/browse/NXMR-1')).toBe(
-      'jira.atlassian.com',
-    )
-    expect(ticketLinkLabel(undefined, 'https://example.com/path')).toBe('example.com')
+    expect(ticketLinkHost('https://jira.atlassian.com/browse/NXMR-1')).toBe('jira.atlassian.com')
     expect(() => externalUrl('javascript:alert(1)')).toThrow()
     expect(() => externalUrl('https://user:pass@example.com')).toThrow()
   })

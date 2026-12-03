@@ -43,6 +43,7 @@ const emit = defineEmits<{ saveName: [] }>()
           :disabled="!!props.state.pendingField || props.state.blocked"
         />
       </UFormField>
+      <slot name="extra-fields" />
     </template>
     <template #feedback>
       <slot name="feedback" />

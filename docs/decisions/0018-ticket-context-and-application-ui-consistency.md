@@ -11,11 +11,11 @@ External links were presented differently on board, release, and agenda cards (o
 
 ## Goal
 
-A ticket's external links look and behave the same on every card type, and icon-only controls explain themselves.
+A ticket's external link looks and behaves the same on every card type, and icon-only controls explain themselves.
 
 ## Decision
 
-- External links are shown on ticket board cards, release ticket cards, and agenda entries through the same icon-triggered popover, even when only one item exists. A count appears on the icon only when there is more than one item.
+- The external link is shown on ticket board cards, release ticket cards, and agenda entries through the same icon-only link button with a tooltip naming its host.
 - External links are real links that open in a new tab with safe attributes, so browser open-in-new-tab behavior is preserved.
 - Context metadata comes through existing owner-scoped ticket and agenda reads; no per-card requests.
 - Tracked time is shown muted (ADR 0020).
@@ -24,7 +24,7 @@ A ticket's external links look and behave the same on every card type, and icon-
 
 ## Consequences
 
-List and agenda responses carry the context needed to render popovers. Interaction is the same for one or many items, and external links keep native semantics. No schema or ownership change.
+List and agenda responses carry the context needed to render these controls, and external links keep native semantics. No schema or ownership change.
 
 ## Implementation notes (non-binding)
 
@@ -32,7 +32,7 @@ Popovers and tooltips use Nuxt UI components; hierarchy/link popovers are shared
 
 ## Alternatives considered
 
-- Direct link for one item, count badge for many: rejected; discoverability differs by count.
+- Direct link for one item, count badge for many: originally rejected because discoverability differed by count; moot since tickets have a single link (ADR 0068).
 - Router buttons instead of anchors for external links: rejected; native link behavior required.
 - Hard-coded palette colors for surfaces: rejected in favor of theme tokens.
 
@@ -40,3 +40,4 @@ Popovers and tooltips use Nuxt UI components; hierarchy/link popovers are shared
 
 - 2026-11-21: Rewritten to goal-level form; usage color thresholds moved to ADR 0020's ownership, UI library details moved to notes.
 - 2026-11-23: Related tickets and estimates removed (ADR 0067); the shared popover now covers external links only and tracked time is shown without an estimate.
+- 2026-12-03: Tickets now have a single link (ADR 0068); the shared popover became a direct icon link with a host tooltip.
