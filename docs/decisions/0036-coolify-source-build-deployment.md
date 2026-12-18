@@ -17,6 +17,7 @@ Deploy simply and safely: the host builds from source, secrets stay out of image
 
 - The deployment host builds the app image from the selected Git commit using the repository's Dockerfile. No image registry, release automation, or CI-driven deploy API is required.
 - CI remains the quality-check workflow. Auto-deploy from `main` is enabled only when branch protection requires those checks; otherwise deploy manually after checks pass.
+- CI also scans the repository with Trivy for dependency vulnerabilities, secrets, and misconfiguration. The host (Coolify) scans the deployed images.
 - Runtime secrets live in the host's environment configuration, not in build arguments or committed files.
 - Committed database migrations run before the new container serves traffic and must stay compatible with the previous app version during replacement. Destructive schema changes need explicit backup, maintenance, and recovery planning.
 - A non-sensitive health endpoint reports process readiness. Production runs one app instance; database location and data preservation are operational prerequisites to confirm before provisioning.
@@ -39,3 +40,4 @@ The host is Coolify, connected through its GitHub App with the Dockerfile build 
 ## Revisions
 
 - 2026-11-21: Rewritten to goal-level form; host product moved to notes.
+- 2026-12-18: Added repository security scanning in CI (Trivy); the host scans deployed images.

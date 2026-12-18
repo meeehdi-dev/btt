@@ -100,3 +100,4 @@ Work proceeds through milestones (see `docs/milestones/README.md`). Each file re
 - M50 — [Dependency upgrade (November 2026)](docs/milestones/m50-dependency-upgrade.md)
 - M51 — [Remove estimates and related tickets; Agenda ticket creation and filtered day hours](docs/milestones/m51-remove-estimates-relations-and-agenda-hours.md)
 - M52 — [Ticket link autofill from Jira/GitHub URLs](docs/milestones/m52-ticket-link-autofill.md)
+- M53 — [Security CI (Trivy)](docs/milestones/m53-security-ci.md)
