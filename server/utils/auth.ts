@@ -28,6 +28,8 @@ export const auth = betterAuth({
     database: {
       generateId,
     },
+    // Cloudflare sets/overwrites this header; origin is locked to Cloudflare (see ADR 0003).
+    ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
   },
   baseURL: process.env.BETTER_AUTH_URL ?? 'http://localhost:3000',
   socialProviders: {

@@ -20,6 +20,7 @@ Only real GitHub-authenticated users reach application data, with sessions persi
 - Authenticated users land on `/agenda` (see ADR 0044); the legacy `/dashboard` and `/today` routes are not kept.
 - Secrets and OAuth credentials are server-only environment variables and stay out of the repository. Runtime and migration configuration fail when the database URL is absent; only test setup may fall back to a local database.
 - Test authentication uses a separate auth configuration with a test-session plugin. The production auth configuration never includes it, so test auth fails closed in production. Tests create sessions directly against the test database.
+- The client IP for Better Auth rate limiting and sessions comes only from Cloudflare's `CF-Connecting-IP`. This is safe only while the origin accepts traffic from Cloudflare alone (enforced by ops, see `meeehdi-dev/ops` `runbooks/cloudflare.md`). The IP allowlist admits any Cloudflare zone, not only ours. The header is still set by Cloudflare and a client cannot spoof it, but zone-bound origin proof would need Authenticated Origin Pulls (ops scope, not done).
 
 ## Consequences
 
@@ -41,3 +42,4 @@ A running PostgreSQL instance and applied migrations are required before sign-in
 ## Revisions
 
 - 2026-11-21: Rewritten to goal-level form; folded in the landing-route change from ADR 0044 (`/agenda`), absorbed fail-closed test auth from ADR 0002, moved libraries and env vars to notes.
+- 2026-12-18: Client IP for rate limiting and sessions is taken only from `CF-Connecting-IP`; depends on the Cloudflare-only origin lock.

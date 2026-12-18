@@ -101,3 +101,4 @@ Work proceeds through milestones (see `docs/milestones/README.md`). Each file re
 - M51 — [Remove estimates and related tickets; Agenda ticket creation and filtered day hours](docs/milestones/m51-remove-estimates-relations-and-agenda-hours.md)
 - M52 — [Ticket link autofill from Jira/GitHub URLs](docs/milestones/m52-ticket-link-autofill.md)
 - M53 — [Security CI (Trivy)](docs/milestones/m53-security-ci.md)
+- M54 — [Production proxy client IP and health check](docs/milestones/m54-production-proxy-and-healthcheck.md)
