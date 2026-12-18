@@ -67,6 +67,8 @@ ADR 0003 (client IP source) and ADR 0036 (traffic path and health check) amended
 
 - Plan approved by Mehdi.
 - Ops confirmed the origin lock live: a direct `curl --resolve` to the origin times out; via Cloudflare it returns 200.
+- Mehdi approved commit and push without a separate code review. Commits: `04d5543` chore(docker), `1094eb8` fix(auth).
+- CI Check and Security were green on `1094eb8` before deploy. Coolify deployment `sazvluonc2lxsmrq9ivnpxzd` finished. Container `5e1rgvbos3ybb0dwcnalefts-20261218T224502`, image tag `1094eb8`.
 
 ## Verification
 
@@ -82,36 +84,36 @@ Automated (run on the final worktree, 2026-12-18, all exit 0):
 - `pnpm check:workflow`: pass
 - `pnpm build`: pass
 
-Manual prod checks (owner-run, pending):
+Manual prod checks (reported by the ops agent, 2026-12-18; sign-out/in done by Mehdi):
 
-1. Origin lock: direct curl to the origin times out (already confirmed by ops).
-2. Optional: inspect the request header shape.
-3. The rate-limit warning is gone after a sign-in.
-4. Newest `session.ip_address`: for IPv4 it equals the `ip` from `/cdn-cgi/trace`. For IPv6 Better Auth stores the /64 prefix (for example `2a01:0e0a:xxxx:xxxx:0000:0000:0000:0000`), so compare the first four groups.
-5. Spoof with `CF-Connecting-IP: 1.2.3.4` is not stored.
-6. The 4th `POST /api/auth/sign-in/social` within 10s returns 429; another network still works.
-7. `docker inspect` shows health `healthy` with about 5s probes.
-8. Coolify log shows `New container is healthy`.
+1. Origin lock: pass. Direct `213.32.69.86:443` times out (checked by ops earlier on 2026-12-18). `/` returns 302 and `/api/health` returns 200 via Cloudflare.
+2. Optional header shape check (`X-Forwarded-For` has two values): not run. The hypothesis stays unconfirmed.
+3. Rate-limit warning gone after a sign-in: pass. 0 `could not determine a client IP` lines since deploy, including after a real sign-in.
+4. Newest `session.ip_address`: pass. The session created 2026-12-18T22:49:14Z stores `2a01:cb1c:148d:8100:0000:0000:0000:0000`. `/cdn-cgi/trace` gave `ip=2a01:cb1c:148d:8100:74a0:…`, so it matches as /64. Older sessions have `''` (pre-fix).
+5. Spoof with `CF-Connecting-IP: 1.2.3.4`: pass. Cloudflare itself returns 403 (`server: cloudflare`) and the request never reaches the origin. The header cannot be injected from outside.
+6. Rate limit: pass. 4 `POST /api/auth/sign-in/social` (`{"provider":"github"}`) in under 10s returned 200, 200, 200, 429. After 11s it returned 200. Second-network (phone) test: skipped by Mehdi. The per-visitor IP is shown by the session IP. A datacenter test from `ovh-db-1` is not possible (Cloudflare challenge 403).
+7. `docker inspect`: pass. Interval 5s, Timeout 5s, StartPeriod 5s, Retries 10. Status `healthy`, FailingStreak 0.
+8. Coolify log: pass. `Using the custom healthcheck from the Dockerfile` … `Attempt 2 (5 of 115 seconds) healthy` → `New container is healthy.` (about 5s, against about 30s before).
 
 ## Review status
 
 - Plan review: Mehdi approved on 2026-12-18.
 - Independent review: reviewer found no blocking findings; 3 non-blocking doc findings fixed. No saved report.
-- Human code review: pending.
-- Milestone status: in progress.
+- Human code review: accepted by Mehdi on 2026-12-18.
+- Milestone status: Complete.
 
 ## Fresh-session handoff
 
-- Next step: human code review (manual production checks stay pending, owner-run).
+- Next step: none; milestone complete (manual production checks are recorded above).
 - Plan: `plans/production-proxy-and-healthcheck.md`.
 
 ## Follow-ups
 
-- Confirm the `X-Forwarded-For` hypothesis in prod.
+- Confirm the `X-Forwarded-For` hypothesis in prod (header shape check not run; optional).
 
 ## Closeout checklist
 
-- [ ] Approved checklist complete or explicitly deferred.
-- [ ] Verification evidence recorded.
-- [ ] Human code review accepted.
-- [ ] Review status updated to `Complete`.
+- [x] Approved checklist complete or explicitly deferred.
+- [x] Verification evidence recorded.
+- [x] Human code review accepted.
+- [x] Review status updated to `Complete`.
