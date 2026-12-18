@@ -10,15 +10,6 @@ updates:
       npm-minor-patch:
         patterns: ['*']
         update-types: [minor, patch]
-    ignore:
-      # expires: 2026-12-25 tar 8 fix blocked: @mapbox/node-pre-gyp@2 (via nitropack > @vercel/nft) requires tar ^7; upstream mapbox/node-pre-gyp#1041
-      - dependency-name: 'tar'
-      # expires: 2026-12-25 glob 13.0.7 fix (14.0.6) blocked: js-beautify@2.0.3 (via @vue/test-utils, dev only) requires glob ^13.0.6
-      - dependency-name: 'glob'
-      # expires: 2026-12-25 minimatch 10.2.6 fix (11.x) blocked: editorconfig@3 (~10.2), readdir-glob@3 (via nitropack > archiver) and glob@13 require minimatch 10
-      - dependency-name: 'minimatch'
-      # expires: 2026-12-25 esbuild 0.18.20 fix (>=0.25.0) blocked: @esbuild-kit/core-utils@3.3.2 (via drizzle-kit, dev only, unmaintained) pins ~0.18.20
-      - dependency-name: 'esbuild'
   - package-ecosystem: docker
     directory: /
     schedule:
